@@ -11,6 +11,23 @@ pipeline {
     }
 
     stages {
+        stage('Audit Nodejs 24 Dependencies') {
+            agent {
+                docker {
+                    image 'node:24-alpine'
+                    args '--network=host'
+                }
+            }
+            steps {
+                dir("${WORKSPACE}/solution") {
+                    script {
+                        def helpers = load '../ci/helpers.groovy'
+                        helpers.runNpmAudit('high')
+                    }
+                }
+            }
+        }
+
         stage('Build Docker Image') {
             agent any
 
@@ -36,7 +53,8 @@ pipeline {
                 trivyScan(
                     target: "${FULL_IMAGE}",
                     severity: 'CRITICAL',
-                    failBuild: true
+                    failBuild: true,
+                    reportFile: 'docker-image-report.json'
                 )
             }
         }
