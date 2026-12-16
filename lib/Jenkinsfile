@@ -1,0 +1,52 @@
+@Library('my-shared-lib@main') _ 
+
+pipeline {
+    agent none 
+
+    environment {
+        IMAGE_NAME = "local-node24-app"
+        IMAGE_TAG  = "${env.BUILD_NUMBER}"
+        FULL_IMAGE = "${IMAGE_NAME}:${IMAGE_TAG}"
+        DIND_ARGS  = "--network=host -u root -v /var/run/docker.sock:/var/run/docker.sock"
+    }
+
+    stages {
+        stage('Build Docker Image') {
+            agent any
+
+            steps {
+                dir("${WORKSPACE}/solution") {
+                    sh 'docker build --network=host -t ${FULL_IMAGE} .'
+                }
+            }
+        }
+
+        stage('Scan Image') {
+            agent {
+                docker {
+                    image 'aquasec/trivy:latest'
+                    args "--entrypoint=\"\" ${DIND_ARGS}"
+                }
+            }
+            environment {
+                HOME = '/tmp'
+                TRIVY_CACHE_DIR = '/tmp/trivy-cache'
+            }
+            steps {
+                trivyScan(
+                    target: "${FULL_IMAGE}",
+                    severity: 'CRITICAL',
+                    failBuild: true
+                )
+            }
+        }
+    }
+
+    post {
+        always {
+            node('built-in') {
+                sh 'docker rmi ${FULL_IMAGE} || true'
+            }
+        }
+    }
+}
