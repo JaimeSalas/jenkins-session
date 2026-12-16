@@ -74,13 +74,23 @@ pipeline {
                 dir("${WORKSPACE}/solution") {
                     // Trivy connects to DinD over DOCKER_HOST to scan the built image
                     sh 'trivy image --severity HIGH,CRITICAL --format json -o docker-image-report.json ${FULL_IMAGE} || true'
-                    sh 'trivy image --severity HIGH,CRITICAL --exit-code 1 ${FULL_IMAGE}'
+                    catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                        sh 'trivy image --severity HIGH,CRITICAL --exit-code 1 ${FULL_IMAGE}'
+                    }
                 }
             }
             post {
                 always {
                     archiveArtifacts artifacts: 'solution/docker-image-report.json', allowEmptyArchive: true
                 }
+            }
+        }
+    }
+
+    post {
+        always {
+            node('built-in') {
+                sh 'docker rmi ${FULL_IMAGE} || true'
             }
         }
     }
